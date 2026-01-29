@@ -14,7 +14,7 @@ import MenuModal from '../../components/MenuModal';
 
 export default function TaskView() {
   const { id } = useLocalSearchParams();
-  const { tasks, updateTask, moveTaskToTop, deleteTask, getCategoryColor } = useTasks();
+  const { tasks, updateTask, moveTaskToTop, moveTaskToGeneralPosition, deleteTask, getCategoryColor } = useTasks();
   const [showMenu, setShowMenu] = useState(false);
 
   const task = tasks.find(t => t.id === id);
@@ -62,8 +62,8 @@ export default function TaskView() {
               // Navigate to Top 20 with highlighted task
               router.replace(`/?highlight=${task.id}`);
             } else {
-              // Use regular updateTask when moving to General
-              updateTask(task.id, { destination: targetDestination });
+              // Use moveTaskToGeneralPosition when moving to General to place it at 5th position
+              moveTaskToGeneralPosition(task.id, { destination: targetDestination });
               // Navigate to General with highlighted task
               router.replace(`/general?highlight=${task.id}`);
             }

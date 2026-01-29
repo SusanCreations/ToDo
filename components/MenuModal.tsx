@@ -6,8 +6,10 @@ import {
   TouchableOpacity,
   StyleSheet,
   SafeAreaView,
+  Alert,
 } from 'react-native';
 import { router } from 'expo-router';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 interface MenuModalProps {
   visible: boolean;
@@ -34,6 +36,35 @@ export default function MenuModal({ visible, onClose }: MenuModalProps) {
     }
   };
 
+  const handleResetData = async () => {
+    Alert.alert(
+      'Reset All Data',
+      'This will delete all tasks and reload the dummy data. Are you sure?',
+      [
+        {
+          text: 'Cancel',
+          style: 'cancel',
+        },
+        {
+          text: 'Reset',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await AsyncStorage.removeItem('@adhd_todo_tasks');
+              await AsyncStorage.removeItem('@adhd_todo_categories');
+              onClose();
+              // Force reload the app
+              router.replace('/');
+            } catch (error) {
+              console.error('Error resetting data:', error);
+              Alert.alert('Error', 'Failed to reset data');
+            }
+          },
+        },
+      ]
+    );
+  };
+
   return (
     <Modal
       animationType="fade"
@@ -56,6 +87,15 @@ export default function MenuModal({ visible, onClose }: MenuModalProps) {
               <Text style={styles.menuItemText}>{item.title}</Text>
             </TouchableOpacity>
           ))}
+
+          <View style={styles.divider} />
+
+          <TouchableOpacity
+            style={styles.menuItem}
+            onPress={handleResetData}
+          >
+            <Text style={[styles.menuItemText, styles.resetText]}>Reset Data</Text>
+          </TouchableOpacity>
         </View>
       </TouchableOpacity>
     </Modal>
@@ -88,5 +128,14 @@ const styles = StyleSheet.create({
   menuItemText: {
     fontSize: 16,
     color: '#333',
+  },
+  divider: {
+    height: 1,
+    backgroundColor: '#E0E0E0',
+    marginVertical: 4,
+  },
+  resetText: {
+    color: '#FF3B30',
+    fontWeight: '600',
   },
 });

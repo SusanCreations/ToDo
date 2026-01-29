@@ -29,7 +29,7 @@ const REPEAT_OPTIONS = [
 ];
 
 export default function AddTask() {
-  const { addTask, addTaskToTop, updateTask, tasks, categories: allCategories, addCategory } = useTasks();
+  const { addTask, addTaskToTop, updateTask, moveTaskToGeneralPosition, tasks, categories: allCategories, addCategory } = useTasks();
   const { id } = useLocalSearchParams();
   const [showMenu, setShowMenu] = useState(false);
   const scrollViewRef = useRef<ScrollView>(null);
@@ -272,8 +272,8 @@ export default function AddTask() {
               onPress: () => {
                 // Add new task to Top 20
                 const newTaskId = addTask(taskData);
-                // Move bottom task to general
-                updateTask(bottomTask.id, { destination: 'general' });
+                // Move bottom task to general at 5th position
+                moveTaskToGeneralPosition(bottomTask.id, { destination: 'general' });
                 // Navigate to Top 20 with highlighted new task
                 router.replace(`/?highlight=${newTaskId}`);
               }

@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+export type EisenhowerQuadrant = 'urgent-important' | 'not-urgent-important' | 'urgent-not-important' | 'not-urgent-not-important' | null;
+
 export interface Task {
   id: string;
   title: string;
@@ -16,6 +18,7 @@ export interface Task {
   isRecurring?: boolean;
   recurringType?: 'daily' | 'weekly' | 'fortnightly' | 'monthly' | null;
   destination?: 'today' | 'top20' | 'general' | 'calendar';
+  eisenhowerQuadrant?: EisenhowerQuadrant;
 }
 
 export interface Category {
@@ -65,6 +68,9 @@ interface TaskContextType {
   addTaskToTop: (task: Omit<Task, 'id' | 'completed'>) => string;
   updateTask: (id: string, updates: Partial<Task>) => void;
   moveTaskToTop: (id: string, updates: Partial<Task>) => void;
+  moveTaskToBottom: (id: string, updates: Partial<Task>) => void;
+  moveTaskToGeneralPosition: (id: string, updates: Partial<Task>) => void;
+  reorderTasks: (newOrder: Task[]) => void;
   completeRecurringTask: (id: string) => void;
   deleteTask: (id: string) => void;
   addCategory: (name: string) => void;
@@ -231,6 +237,52 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
+  const moveTaskToBottom = (id: string, updates: Partial<Task>) => {
+    setTasks(prev => {
+      const taskIndex = prev.findIndex(task => task.id === id);
+      if (taskIndex === -1) return prev;
+
+      const updatedTask = { ...prev[taskIndex], ...updates };
+      const newTasks = prev.filter(task => task.id !== id);
+      return [...newTasks, updatedTask];
+    });
+  };
+
+  const moveTaskToGeneralPosition = (id: string, updates: Partial<Task>) => {
+    setTasks(prev => {
+      const taskIndex = prev.findIndex(task => task.id === id);
+      if (taskIndex === -1) return prev;
+
+      const updatedTask = { ...prev[taskIndex], ...updates };
+      const newTasks = prev.filter(task => task.id !== id);
+
+      // Find the 5th General task position (index 4)
+      const generalTasks = newTasks.filter(t => t.destination === 'general' && !t.completed);
+      const targetPosition = Math.min(4, generalTasks.length);
+
+      // Find the actual index in the full task array where we should insert
+      let generalCount = 0;
+      let insertIndex = newTasks.length; // default to end
+
+      for (let i = 0; i < newTasks.length; i++) {
+        if (newTasks[i].destination === 'general' && !newTasks[i].completed) {
+          if (generalCount === targetPosition) {
+            insertIndex = i;
+            break;
+          }
+          generalCount++;
+        }
+      }
+
+      // Insert at the calculated position
+      return [
+        ...newTasks.slice(0, insertIndex),
+        updatedTask,
+        ...newTasks.slice(insertIndex)
+      ];
+    });
+  };
+
   const completeRecurringTask = (id: string) => {
     setTasks(prev => {
       const task = prev.find(t => t.id === id);
@@ -252,6 +304,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
         reference: task.reference,
         addList: task.addList,
         subTasks: task.subTasks,
+        eisenhowerQuadrant: task.eisenhowerQuadrant,
       };
 
       // Replace old task with completed version and add new instance
@@ -263,13 +316,17 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
     setTasks(prev => prev.filter(task => task.id !== id));
   };
 
+  const reorderTasks = (newOrder: Task[]) => {
+    setTasks(newOrder);
+  };
+
   const getCategoryColor = (categoryName: string) => {
     const category = categories.find(cat => cat.name === categoryName);
     return category?.color || '#E0E0E0';
   };
 
   return (
-    <TaskContext.Provider value={{ tasks, categories, addTask, addTaskToTop, updateTask, moveTaskToTop, completeRecurringTask, deleteTask, addCategory, isLoading, getCategoryColor }}>
+    <TaskContext.Provider value={{ tasks, categories, addTask, addTaskToTop, updateTask, moveTaskToTop, moveTaskToBottom, moveTaskToGeneralPosition, reorderTasks, completeRecurringTask, deleteTask, addCategory, isLoading, getCategoryColor }}>
       {children}
     </TaskContext.Provider>
   );

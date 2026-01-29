@@ -3,17 +3,18 @@ import {
   StyleSheet,
   Text,
   View,
-  ScrollView,
   TouchableOpacity,
   SafeAreaView,
   Alert,
 } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useTasks } from './TaskContext';
-import MenuModal from '../../components/MenuModal'
+import MenuModal from '../../components/MenuModal';
+import DraggableFlatList, { RenderItemParams, ScaleDecorator } from 'react-native-draggable-flatlist';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 export default function General() {
-  const { tasks, updateTask, deleteTask, getCategoryColor } = useTasks();
+  const { tasks, updateTask, moveTaskToGeneralPosition, reorderTasks, deleteTask, getCategoryColor } = useTasks();
   const [showMenu, setShowMenu] = useState(false);
   const { highlight } = useLocalSearchParams();
   const [highlightedTaskId, setHighlightedTaskId] = useState<string | null>(
@@ -45,7 +46,7 @@ export default function General() {
             text: 'Confirm',
             onPress: () => {
               updateTask(task.id, { destination: 'today' });
-              updateTask(bottomTask.id, { destination: 'general' });
+              moveTaskToGeneralPosition(bottomTask.id, { destination: 'general' });
             }
           }
         ]
@@ -88,64 +89,81 @@ export default function General() {
         <Text style={styles.sectionSubtitle}>{generalTasks.length} tasks</Text>
       </View>
 
-      <ScrollView style={styles.taskList}>
-        {generalTasks.map((task) => {
-          const isHighlighted = highlightedTaskId === task.id;
-          return (
-            <View
-              key={task.id}
-              style={[
-                styles.taskRow,
-                isHighlighted && styles.taskRowHighlighted
-              ]}
-            >
-              <TouchableOpacity
-                onPress={(e) => {
-                  e.stopPropagation();
-                  handleCheckboxPress(task);
-                }}
-                style={styles.checkboxTouchArea}
-                accessibilityLabel={`Mark ${task.title} as complete`}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: task.completed }}
-              >
-                <View style={styles.checkbox}>
-                  {task.completed && <Text style={styles.checkmark}>✓</Text>}
-                </View>
-              </TouchableOpacity>
+      {generalTasks.length === 0 ? (
+        <View style={styles.emptyState}>
+          <Text style={styles.emptyStateText}>No tasks yet!</Text>
+          <Text style={styles.emptyStateSubtext}>Add tasks to see them here</Text>
+        </View>
+      ) : (
+        <GestureHandlerRootView style={styles.taskList}>
+          <DraggableFlatList
+            data={generalTasks}
+            onDragEnd={({ data }) => {
+              // Update the order of all tasks
+              const otherTasks = tasks.filter(t => t.destination !== 'general' || t.completed);
+              reorderTasks([...data, ...otherTasks]);
+            }}
+            keyExtractor={(item) => item.id}
+            renderItem={({ item: task, drag, isActive }: RenderItemParams<any>) => {
+              const isHighlighted = highlightedTaskId === task.id;
+              return (
+                <ScaleDecorator>
+                  <TouchableOpacity
+                    onLongPress={drag}
+                    disabled={isActive}
+                    style={[
+                      styles.taskRow,
+                      isHighlighted && styles.taskRowHighlighted,
+                      isActive && styles.taskRowDragging
+                    ]}
+                  >
+                    <View style={styles.dragHandle}>
+                      <Text style={styles.dragHandleIcon}>☰</Text>
+                    </View>
 
-              <TouchableOpacity
-                style={styles.taskContent}
-                onPress={() => handleTaskPress(task)}
-                accessibilityLabel={`View details for ${task.title}`}
-                accessibilityRole="button"
-              >
-                <Text style={[
-                  styles.taskText,
-                  task.completed && styles.taskTextCompleted
-                ]}>
-                  {task.title}
-                </Text>
-              </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={(e) => {
+                        e.stopPropagation();
+                        handleCheckboxPress(task);
+                      }}
+                      style={styles.checkboxTouchArea}
+                      accessibilityLabel={`Mark ${task.title} as complete`}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: task.completed }}
+                    >
+                      <View style={styles.checkbox}>
+                        {task.completed && <Text style={styles.checkmark}>✓</Text>}
+                      </View>
+                    </TouchableOpacity>
 
-              <View style={styles.taskMeta}>
-                {task.category && (
-                  <View style={[styles.categoryTag, { backgroundColor: getCategoryColor(task.category) }]}>
-                    <Text style={styles.categoryText}>{task.category}</Text>
-                  </View>
-                )}
-              </View>
-            </View>
-          );
-        })}
+                    <TouchableOpacity
+                      style={styles.taskContent}
+                      onPress={() => handleTaskPress(task)}
+                      accessibilityLabel={`View details for ${task.title}`}
+                      accessibilityRole="button"
+                    >
+                      <Text style={[
+                        styles.taskText,
+                        task.completed && styles.taskTextCompleted
+                      ]}>
+                        {task.title}
+                      </Text>
+                    </TouchableOpacity>
 
-        {generalTasks.length === 0 && (
-          <View style={styles.emptyState}>
-            <Text style={styles.emptyStateText}>No tasks yet!</Text>
-            <Text style={styles.emptyStateSubtext}>Add tasks to see them here</Text>
-          </View>
-        )}
-      </ScrollView>
+                    <View style={styles.taskMeta}>
+                      {task.category && (
+                        <View style={[styles.categoryTag, { backgroundColor: getCategoryColor(task.category) }]}>
+                          <Text style={styles.categoryText}>{task.category}</Text>
+                        </View>
+                      )}
+                    </View>
+                  </TouchableOpacity>
+                </ScaleDecorator>
+              );
+            }}
+          />
+        </GestureHandlerRootView>
+      )}
 
       <MenuModal visible={showMenu} onClose={() => setShowMenu(false)} />
     </SafeAreaView>
@@ -236,6 +254,26 @@ const styles = StyleSheet.create({
   },
   taskRowHighlighted: {
     backgroundColor: '#E8F5E9',
+  },
+  taskRowDragging: {
+    opacity: 0.9,
+    backgroundColor: '#F5F5F5',
+    elevation: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 6,
+  },
+  dragHandle: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    marginRight: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  dragHandleIcon: {
+    fontSize: 18,
+    color: '#999',
   },
   checkboxTouchArea: {
     padding: 8,
